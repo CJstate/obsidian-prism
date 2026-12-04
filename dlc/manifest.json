@@ -40,12 +40,13 @@
       "platform": "win32",
       "localBridgeSupported": true,
       "description": "支持原版 Wallpaper Engine 场景属性定制与高清循环录播（高占用外挂引擎）。",
-      "url": "https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.9-beta.3/wallpaper-scene-engine-v1.1.0.zip",
-      "sha256": "f034380b43efe5a6771814c1a7eacff1a593934ac1ec78099399f61392c4ae26",
-      "sizeBytes": 6755736,
+      "url": "https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.9-beta.4/wallpaper-scene-engine-v1.1.0.zip",
+      "sha256": "883337994a8823a4cb26211f6ef122ecd97f79e3988741bc6c2ad76f2acb933b",
+      "sizeBytes": 6755798,
       "files": [
         "bin/obsidian-prism-wgc-bridge.exe"
-      ]
+      ],
+      "releaseTag": "v1.0.9-beta.4"
     }
   ]
 }
