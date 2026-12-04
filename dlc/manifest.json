@@ -1,0 +1,51 @@
+{
+  "packs": [
+    {
+      "id": "periodic-keyboard-3d",
+      "kind": "ui-addon",
+      "parentModule": "periodicModelPicker",
+      "name": "3D Periodic Keyboard",
+      "version": "1.1.0",
+      "license": "GPL-3.0-only",
+      "upstream": "https://github.com/RMvdesi/prism-periodic-console",
+      "repository": "https://github.com/RMvdesi/prism-periodic-console",
+      "description": "3D Periodic Keyboard UI add-on (GPL-3.0-only), integrated from RMvdesi/prism-periodic-console.",
+      "minPrismVersion": "1.0.9",
+      "url": "https://rmvdesi.github.io/obsidian-prism/dlc/periodic-keyboard-3d-v1.1.0.zip",
+      "sha256": "ec495a89095541f5a29095e96c2609f8866c99e5c5b266161a455ccf1c1fdb2f",
+      "sizeBytes": 481414,
+      "files": [
+        "pbr-grain-assets.js",
+        "audio-fx.js",
+        "oled-cyber-screen.js",
+        "keyboard-3d-gl.js",
+        "bento-ui.js",
+        "periodic-picker.js"
+      ]
+    },
+    {
+      "id": "wallpaper-scene-engine",
+      "kind": "engine-dlc",
+      "parentModule": "wallpaper",
+      "name": "Wallpaper 场景引擎",
+      "version": "1.1.0",
+      "protocolVersion": 2,
+      "capabilities": {
+        "controlToken": true,
+        "bakeDir": true
+      },
+      "license": "GPL-3.0-only",
+      "minPrismVersion": "1.0.9",
+      "highResource": true,
+      "platform": "win32",
+      "localBridgeSupported": true,
+      "description": "支持原版 Wallpaper Engine 场景属性定制与高清循环录播（高占用外挂引擎）。",
+      "url": "https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.9-beta.3/wallpaper-scene-engine-v1.1.0.zip",
+      "sha256": "f034380b43efe5a6771814c1a7eacff1a593934ac1ec78099399f61392c4ae26",
+      "sizeBytes": 6755736,
+      "files": [
+        "bin/obsidian-prism-wgc-bridge.exe"
+      ]
+    }
+  ]
+}
