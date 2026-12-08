@@ -159,7 +159,7 @@ export function buildMetricsBindingReply(result, input = null) {
   const sig = computeMetricsSnapshotSig(out, { includeConversations });
   if (!sig) return out;
   const bypassDelta = Boolean(safeInput.force || safeInput.freshContext || safeInput.quotaRefresh);
-  if (reqSig && !bypassDelta && reqSig === sig && safeInput.quotaContext === out.quotaContext) {
+  if (reqSig && !bypassDelta && reqSig === sig) {
     return {
       unchanged: true,
       ...(out.quotaContext ? { quotaContext: out.quotaContext } : {}),

@@ -1341,3 +1341,23 @@ test('#1801 P1-1: inline-fallback eSn never falls back to full-subtree vw.textCo
     ctl.destroy();
   }
 });
+
+
+test('8c. Metrics delta fast path survives a JSON round-tripped quotaContext from the client', async () => {
+  const { buildMetricsBindingReply } = await import('../src/daemon/metrics-delta.mjs');
+  const snap = {
+    connection: 'live',
+    transport: 'renderer-proxy',
+    serverTime: 1000,
+    quotaContext: { plan: 'pro', usedFraction: 0.42, resetsAt: '2026-12-09T00:00:00Z' },
+    groups: [{ id: 'gemini', name: 'Gemini', windows: { '5h': { remainingFraction: 0.8, available: true } } }],
+    conversations: [{ id: 'c1', title: 'x' }],
+  };
+  const first = buildMetricsBindingReply(snap, { includeConversations: true, lastSig: 'stale-sig' });
+  assert.equal(typeof first.sig, 'string', 'first poll must carry a signature');
+  // RpcDispatcher forwards the client input straight from JSON, so quotaContext arrives as a new object.
+  const wireInput = JSON.parse(JSON.stringify({ includeConversations: true, lastSig: first.sig, quotaContext: snap.quotaContext }));
+  const second = buildMetricsBindingReply({ ...snap, serverTime: 999999 }, wireInput);
+  assert.equal(second.unchanged, true, 'matching sig + re-sent quotaContext must still take the unchanged fast path');
+  assert.equal(second.conversations, undefined, 'unchanged reply must not carry the conversation list');
+});
