@@ -47,23 +47,64 @@ const WIN_SYSTEM_SENSITIVE_DIR_RE = /^[a-z]:[\\/](?:windows|programdata|system v
 
 function resolveTrustedWindowsGeminiRootJunction(dirPath, { platform = process.platform, fsImpl = fs, homeDir = os.homedir() } = {}) {
   if (platform !== 'win32') return null;
-  const normDir = path.resolve(String(dirPath || '')).toLowerCase();
+  const resolvedDir = path.resolve(String(dirPath || ''));
+  const normDir = resolvedDir.toLowerCase();
   const geminiRoot = path.join(path.resolve(homeDir), '.gemini');
+  const normRoot = path.resolve(geminiRoot).toLowerCase();
+  const isRoot = normDir === normRoot;
   const matched = WIN_TRUSTED_GEMINI_SUBDIRS.some(
     (sub) => path.resolve(path.join(geminiRoot, sub)).toLowerCase() === normDir
   );
-  if (!matched) return null;
-  try {
-    const lst = fsImpl.lstatSync(dirPath);
-    if (!lst || !lst.isSymbolicLink()) return null;
-    const st = fsImpl.statSync(dirPath);
-    if (!st || !st.isDirectory()) return null;
-    const rawReal = typeof fsImpl.realpathSync?.native === 'function'
-      ? fsImpl.realpathSync.native(dirPath)
-      : fsImpl.realpathSync(dirPath);
-    const real = String(rawReal || '').replace(/^\\\\\?\\(?=[a-zA-Z]:\\)/, '');
+  if (!isRoot && !matched) return null;
+  const cleanReal = (raw) => {
+    const real = String(raw || '').replace(/^\\\\\?\\(?=[a-zA-Z]:\\)/, '');
     if (!real || real.startsWith('\\\\') || WIN_SYSTEM_SENSITIVE_DIR_RE.test(real)) return null;
     return real;
+  };
+  const realpathOf = (target) => {
+    const rawReal = typeof fsImpl.realpathSync?.native === 'function'
+      ? fsImpl.realpathSync.native(target)
+      : fsImpl.realpathSync(target);
+    return cleanReal(rawReal);
+  };
+  try {
+    let lst = null;
+    try {
+      lst = fsImpl.lstatSync(resolvedDir);
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') return null;
+    }
+    const selfLink = Boolean(lst && lst.isSymbolicLink());
+    if (isRoot && !selfLink) return null;
+    let rootIsLink = false;
+    if (!isRoot) {
+      try {
+        const rootLst = fsImpl.lstatSync(geminiRoot);
+        rootIsLink = Boolean(rootLst && rootLst.isSymbolicLink());
+      } catch (err) {
+        if (!err || err.code !== 'ENOENT') return null;
+      }
+    }
+    if (selfLink) {
+      const st = fsImpl.statSync(resolvedDir);
+      if (!st || !st.isDirectory()) return null;
+      return realpathOf(resolvedDir);
+    }
+    if (!rootIsLink) return null;
+    const rootSt = fsImpl.statSync(geminiRoot);
+    if (!rootSt || !rootSt.isDirectory()) return null;
+    const realRoot = realpathOf(geminiRoot);
+    if (!realRoot) return null;
+    const rel = path.relative(geminiRoot, resolvedDir);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+    const expected = path.join(realRoot, rel);
+    if (lst) {
+      const st = fsImpl.statSync(resolvedDir);
+      if (!st || !st.isDirectory()) return null;
+      const actual = realpathOf(resolvedDir);
+      if (actual && !actual.toLowerCase().startsWith(`${normRoot}${path.sep}`)) return actual;
+    }
+    return expected;
   } catch {
     return null;
   }

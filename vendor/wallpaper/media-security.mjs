@@ -282,16 +282,39 @@ export function isSensitiveDirectoryPath(dirPath, opts = {}) {
 const TRUSTED_WIN_GEMINI_SUBDIRS = new Set(['config', 'antigravity', 'antigravity-cli']);
 
 export function resolveTrustedGeminiSubdir(subdir, homeDir = os.homedir()) {
-  const base = path.join(path.resolve(homeDir), '.gemini', subdir);
+  const geminiRoot = path.join(path.resolve(homeDir), '.gemini');
+  const base = path.join(geminiRoot, subdir);
   if (process.platform !== 'win32' || !TRUSTED_WIN_GEMINI_SUBDIRS.has(subdir)) {
     return base;
   }
   try {
-    const lst = fs.lstatSync(base);
-    if (!lst.isSymbolicLink()) return base;
-    const st = fs.statSync(base);
-    if (!st.isDirectory()) return base;
-    const real = realpathNativeCleanSync(base);
+    let lst = null;
+    try {
+      lst = fs.lstatSync(base);
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') return base;
+    }
+    const baseIsLink = Boolean(lst && lst.isSymbolicLink());
+    let rootIsLink = false;
+    try {
+      rootIsLink = fs.lstatSync(geminiRoot).isSymbolicLink();
+    } catch (err) {
+      if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) return base;
+    }
+    if (!baseIsLink && !rootIsLink) return base;
+    let real;
+    if (lst) {
+      const st = fs.statSync(base);
+      if (!st.isDirectory()) return base;
+      real = realpathNativeCleanSync(base);
+    } else {
+      if (!rootIsLink) return base;
+      const rootSt = fs.statSync(geminiRoot);
+      if (!rootSt.isDirectory()) return base;
+      const realRoot = realpathNativeCleanSync(geminiRoot);
+      if (!realRoot) return base;
+      real = path.join(realRoot, subdir);
+    }
     if (!real || isUncOrDevicePath(real) || hasWindowsShortNameSegment(real)) return base;
     if (hasRedlineSegment(real) || isSystemOrBlockedSubpath(`${real}/placeholder.txt`)) return base;
     return real;

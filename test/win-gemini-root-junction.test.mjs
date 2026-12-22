@@ -384,3 +384,102 @@ test('D14 C2: fs-atomic, archive-storage-probe, brain-archive, and prism-dock-re
   assert.doesNotThrow(() => assertExportAncestorsNoSymlink(path.join(cfgJunc, 'exports')));
   assert.throws(() => assertExportAncestorsNoSymlink(path.join(evilLink, 'exports')), /symbolic link/i);
 });
+
+test('Issue #505 Windows parent ~/.gemini junction: fs-safe resolves trusted children and rejects untrusted targets', () => {
+  const home = path.resolve(path.join(os.tmpdir(), 'prism-fake-home-505'));
+  const geminiLink = path.join(home, '.gemini');
+  const cfgPath = path.join(geminiLink, 'config');
+  const realGemini = path.resolve(path.join(os.tmpdir(), 'prism-data', '.gemini'));
+  const realCfg = path.join(realGemini, 'config');
+  const winSys = 'C:\\Windows\\System32';
+
+  const mockFs = makeMockWinFs({
+    linkMap: new Map([[geminiLink.toLowerCase(), realGemini]]),
+    dirSet: new Set([realGemini.toLowerCase(), realCfg.toLowerCase(), winSys.toLowerCase()]),
+    fileSet: new Set(),
+  });
+
+  assert.equal(
+    fsSafe.resolveTrustedWindowsGeminiRootJunction(cfgPath, { platform: 'win32', fsImpl: mockFs, homeDir: home }).toLowerCase(),
+    realCfg.toLowerCase()
+  );
+  assert.equal(
+    fsSafe.resolveTrustedWindowsGeminiRootJunction(geminiLink, { platform: 'win32', fsImpl: mockFs, homeDir: home }).toLowerCase(),
+    realGemini.toLowerCase()
+  );
+  assert.equal(
+    fsSafe.resolveTrustedWindowsGeminiRootJunction(path.join(geminiLink, 'antigravity-cli'), { platform: 'win32', fsImpl: mockFs, homeDir: home }).toLowerCase(),
+    path.join(realGemini, 'antigravity-cli').toLowerCase()
+  );
+  assert.equal(
+    fsSafe.resolveTrustedWindowsGeminiRootJunction(path.join(geminiLink, 'random-subdir'), { platform: 'win32', fsImpl: mockFs, homeDir: home }),
+    null
+  );
+
+  const evilFs = makeMockWinFs({
+    linkMap: new Map([[geminiLink.toLowerCase(), winSys]]),
+    dirSet: new Set([winSys.toLowerCase()]),
+    fileSet: new Set(),
+  });
+  assert.equal(
+    fsSafe.resolveTrustedWindowsGeminiRootJunction(cfgPath, { platform: 'win32', fsImpl: evilFs, homeDir: home }),
+    null
+  );
+});
+
+test('Issue #505 Windows real NTFS junction on ~/.gemini: wallpaper config resolves and writes through the trusted target', { skip: process.platform !== 'win32' }, async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-win-junc-505-'));
+  const prevHome = process.env.USERPROFILE;
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = prevHome;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  const fakeHome = path.join(tmpRoot, 'home');
+  const fakeGemini = path.join(fakeHome, '.gemini');
+  const realGemini = path.join(tmpRoot, 'data', '.gemini');
+  const realCfg = path.join(realGemini, 'config');
+  fs.mkdirSync(fakeHome, { recursive: true });
+  fs.mkdirSync(realCfg, { recursive: true });
+  fs.symlinkSync(realGemini, fakeGemini, 'junction');
+
+  const realCfgCanon = fs.realpathSync.native(realCfg);
+  const realGeminiCanon = fs.realpathSync.native(realGemini);
+
+  assert.equal(resolveTrustedGeminiSubdir('config', fakeHome).toLowerCase(), realCfgCanon.toLowerCase());
+  assert.equal(
+    resolveTrustedGeminiSubdir('antigravity-cli', fakeHome).toLowerCase(),
+    path.join(realGeminiCanon, 'antigravity-cli').toLowerCase()
+  );
+  assert.equal(
+    fsSafe.resolveTrustedWindowsGeminiRootJunction(path.join(fakeGemini, 'config'), { platform: 'win32', fsImpl: fs, homeDir: fakeHome }).toLowerCase(),
+    realCfgCanon.toLowerCase()
+  );
+
+  process.env.USERPROFILE = fakeHome;
+  const { resolveWallpaperConfigPath, collectAllowedConfigRoots, hasSymlinkInChain, isWithinOrEqualDir } = await import('../vendor/wallpaper/media-security.mjs');
+  const { writeConfigFileAtomicSync } = await import('../vendor/wallpaper/recipe-store.mjs');
+  const cfgPath = resolveWallpaperConfigPath({});
+  assert.equal(cfgPath.toLowerCase(), path.join(realCfgCanon, 'obsidian-prism-wallpaper.json').toLowerCase());
+  const roots = collectAllowedConfigRoots();
+  const matchedRoot = roots.allRoots.find((root) => isWithinOrEqualDir(path.dirname(cfgPath), root)) || '';
+  assert.equal(Boolean(matchedRoot) && !hasSymlinkInChain(cfgPath, matchedRoot), true);
+
+  writeConfigFileAtomicSync(cfgPath, { enabled: true });
+  assert.equal(fs.existsSync(path.join(realCfg, 'obsidian-prism-wallpaper.json')), true);
+
+  fsSafe.writeFileAtomicNoSymlinkSync(path.join(fakeGemini, 'config', 'fs-safe-junction.json'), '{"ok":true}', { mkdir: true });
+  assert.equal(fs.readFileSync(path.join(realCfg, 'fs-safe-junction.json'), 'utf8'), '{"ok":true}');
+
+  const evilHome = path.join(tmpRoot, 'evil-home');
+  fs.mkdirSync(evilHome, { recursive: true });
+  const systemTarget = 'C:\\Windows\\System32';
+  fs.symlinkSync(systemTarget, path.join(evilHome, '.gemini'), 'junction');
+  assert.equal(
+    resolveTrustedGeminiSubdir('config', evilHome).toLowerCase().startsWith(systemTarget.toLowerCase()),
+    false
+  );
+  const evilResolved = fsSafe.resolveTrustedWindowsGeminiRootJunction(path.join(evilHome, '.gemini', 'config'), { platform: 'win32', fsImpl: fs, homeDir: evilHome });
+  assert.equal(evilResolved === null || !evilResolved.toLowerCase().startsWith(systemTarget.toLowerCase()), true);
+});
